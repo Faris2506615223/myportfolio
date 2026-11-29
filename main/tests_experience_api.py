@@ -109,8 +109,52 @@ class ExperienceAPITest(APITestCase):
                 with self.subTest(user=user, method=method):
                     before = self.database_snapshot()
                     response = getattr(self.client, method)(url, payload, format="json")
-                    self.assertEqual(response.status_code, 403)
+                    # TokenAuthentication is first, so anonymous clients get 401.
+                    expected = 401 if user is None else 403
+                    self.assertEqual(response.status_code, expected)
                     self.assertEqual(self.database_snapshot(), before)
+
+    def test_token_auth_allows_owner_write_and_rejects_invalid_token(self):
+        """Flutter sends `Authorization: Token <key>` instead of a session."""
+        token_response = self.client.post(
+            reverse("api:api_token_auth"),
+            {"username": "owner6", "password": "test-password"},
+            format="json",
+        )
+        self.assertEqual(token_response.status_code, 200)
+
+        token_client = APIClient()
+        token_client.credentials(HTTP_AUTHORIZATION=f"Token {token_response.data['token']}")
+        created = token_client.post(self.list_url, self.payload, format="json")
+        self.assertEqual(created.status_code, 201)
+        self.assertEqual(created.data["title"], self.payload["title"])
+        self.assertEqual(token_client.get(self.list_url).status_code, 200)
+        deleted = token_client.delete(
+            reverse("api:experience-detail", args=[created.data["id"]]),
+        )
+        self.assertEqual(deleted.status_code, 204)
+
+        regular_token = self.client.post(
+            reverse("api:api_token_auth"),
+            {"username": "regular6", "password": "test-password"},
+            format="json",
+        ).data["token"]
+        regular_client = APIClient()
+        regular_client.credentials(HTTP_AUTHORIZATION=f"Token {regular_token}")
+        before = self.database_snapshot()
+        self.assertEqual(
+            regular_client.post(self.list_url, self.payload, format="json").status_code,
+            403,
+        )
+        self.assertEqual(self.database_snapshot(), before)
+
+        stale_client = APIClient()
+        stale_client.credentials(HTTP_AUTHORIZATION="Token not-a-real-token")
+        self.assertEqual(
+            stale_client.post(self.list_url, self.payload, format="json").status_code,
+            401,
+        )
+        self.assertEqual(self.database_snapshot(), before)
 
     def test_editor_cannot_create_or_delete_and_database_is_unchanged(self):
         self.client.force_authenticate(user=self.editor)
@@ -257,7 +301,7 @@ class ExperienceAPITest(APITestCase):
 
     def test_guest_cannot_star_and_membership_is_unchanged(self):
         before = self.database_snapshot()
-        self.assertEqual(self.client.post(self.star_url).status_code, 403)
+        self.assertEqual(self.client.post(self.star_url).status_code, 401)
         self.assertEqual(self.database_snapshot(), before)
 
     def test_each_authenticated_role_can_star_unstar_and_cannot_impersonate(self):
