@@ -206,16 +206,16 @@ Buka `/experience/` untuk alur AJAX dan `/api/v1/experiences/` untuk Browsable A
 
 ### Endpoint Tugas 6
 
-| Method | Endpoint | Hak akses dan hasil |
-| ------ | -------- | ------------------- |
-| `GET` | `/api/v1/experiences/` | Publik; daftar berupa array JSON |
-| `GET` | `/api/v1/experiences/?title=mentor&category=volunteer&status=ongoing` | Publik; kombinasi pencarian judul, kategori, dan status |
-| `POST` | `/api/v1/experiences/` | Superuser; membuat data (`201`) |
-| `GET` | `/api/v1/experiences/<uuid>/` | Publik; detail data (`200`) |
-| `PUT` | `/api/v1/experiences/<uuid>/` | Editor/superuser; mengganti seluruh field yang dapat ditulis (`200`) |
-| `PATCH` | `/api/v1/experiences/<uuid>/` | Editor/superuser; mengubah field yang dikirim (`200`) |
-| `DELETE` | `/api/v1/experiences/<uuid>/` | Superuser; menghapus data (`204`, body kosong) |
-| `POST` | `/api/v1/experiences/<uuid>/star/` | Semua akun yang login; toggle star akun tersebut (`200`) |
+| Method     | Endpoint                                                                | Hak akses dan hasil                                                    |
+| ---------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `GET`    | `/api/v1/experiences/`                                                | Publik; daftar berupa array JSON                                       |
+| `GET`    | `/api/v1/experiences/?title=mentor&category=volunteer&status=ongoing` | Publik; kombinasi pencarian judul, kategori, dan status                |
+| `POST`   | `/api/v1/experiences/`                                                | Superuser; membuat data (`201`)                                      |
+| `GET`    | `/api/v1/experiences/<uuid>/`                                         | Publik; detail data (`200`)                                          |
+| `PUT`    | `/api/v1/experiences/<uuid>/`                                         | Editor/superuser; mengganti seluruh field yang dapat ditulis (`200`) |
+| `PATCH`  | `/api/v1/experiences/<uuid>/`                                         | Editor/superuser; mengubah field yang dikirim (`200`)                |
+| `DELETE` | `/api/v1/experiences/<uuid>/`                                         | Superuser; menghapus data (`204`, body kosong)                       |
+| `POST`   | `/api/v1/experiences/<uuid>/star/`                                    | Semua akun yang login; toggle star akun tersebut (`200`)             |
 
 Field input: `title`, `description`, `category`, dan `thumbnail`. Pada PUT, tiga field pertama wajib dikirim; thumbnail yang tidak dikirim kembali menjadi string kosong. PATCH mempertahankan field yang tidak dikirim. Tanggal tetap dikelola seperti pada form tugas sebelumnya. Parameter `status` menerima `ongoing` atau `completed`; tanpa filter, semua status ditampilkan.
 
@@ -231,6 +231,12 @@ Contoh payload tambah atau PUT:
 ```
 
 Respons menggunakan struktur datar (`id`, `title`, dan seterusnya), berbeda dari format `pk`/`fields` pada JSON lama. Error validasi berbentuk daftar pesan per field, misalnya `{"title": ["This field is required."]}`; penolakan izin memakai key `detail`. JavaScript menangani keduanya melalui helper request yang sama.
+
+### Autentikasi Token untuk Aplikasi Flutter (Individual Assignment 9)
+
+Aplikasi [myportofolio_mobile](https://github.com/Faris2506615223/myportofolio_mobile) memakai endpoint Experience di atas. `GET` tetap publik, sedangkan `POST` dan `DELETE` dikirim dengan header `Authorization: Token <key>`. Token diperoleh dari `POST /api/v1/auth/token/` dan dicabut oleh `POST /api/v1/auth/logout/`.
+
+`TokenAuthentication` berada sebelum `SessionAuthentication` pada `REST_FRAMEWORK`, sehingga request anonim yang ditolak mendapat `401`, bukan `403`. Dekorator `@authentication_classes([SessionAuthentication])` pada view Experience dihapus agar konfigurasi global berlaku; halaman web tetap memakai sesi dan CSRF. Tes `test_token_auth_allows_owner_write_and_rejects_invalid_token` memverifikasi superuser dapat membuat dan menghapus data, akun biasa mendapat `403`, dan token palsu mendapat `401`.
 
 ### Alur Verifikasi Manual
 
@@ -371,19 +377,16 @@ Elemen-elemen ini membantu pembuatan static web dalam beberapa aspek:
    REST adalah gaya arsitektur untuk mengatur komunikasi antara klien dan server melalui resource dan representasinya. JSON hanya format data. Endpoint yang mengembalikan JSON, tetapi memakai GET untuk menghapus data, belum menerapkan semantik HTTP dengan benar. REST juga mencakup antarmuka yang konsisten, pemisahan klien dan server, statelessness, cacheability, dan sistem berlapis.
 
    Di proyek saya, `/api/v1/experiences/<uuid>/` mewakili satu Experience, sementara method menyatakan tindakan terhadapnya. PUT saya gunakan ketika klien mengirim seluruh data yang dapat diedit: judul, deskripsi, kategori, dan thumbnail opsional. PATCH cocok ketika hanya judul yang berubah, misalnya `{"title": "Asisten Dosen PBP"}`, sehingga deskripsi dan kategori tetap dipertahankan. Saya juga tidak menyebut implementasi ini REST murni: autentikasinya masih memakai sesi server dan endpoint `/star/` berbentuk aksi. Kontrak resource, method, dan statusnya tetap dibuat konsisten.
-
 2. **Jelaskan peran serializer pada Django REST Framework! Apa keuntungannya dibandingkan merakit dictionary secara manual dengan JsonResponse seperti pada Tutorial 05?**
 
    Serializer menjadi penghubung antara objek model dan representasi data API. Pada alur baca, `ExperienceSerializer` mengubah objek menjadi tipe data yang kemudian dirender sebagai JSON. Pada alur tulis, serializer memeriksa input, menghasilkan `validated_data`, dan menyimpan data yang valid melalui `.save()`.
 
    Pada Tugas 5 saya merakit dictionary dan metadata star di view, sedangkan validasi bergantung pada form. Dengan DRF, daftar field, validasi teks, serta field hasil perhitungan dikumpulkan di serializer yang sama untuk list, detail, create, dan update. Ini mengurangi kemungkinan format respons antarlayanan berbeda. Field read-only juga membuat klien tidak bisa menentukan jumlah star atau ID objek sendiri. Error per field langsung dapat dipakai toast dan form. Referensi: [DRF Serializers](https://www.django-rest-framework.org/api-guide/serializers/).
-
 3. **Jelaskan perbedaan autentikasi dan otorisasi pada Django REST Framework! Mengapa hak akses harus diperiksa dengan permission class di server, bukan hanya dengan menyembunyikan tombol di template?**
 
    Autentikasi menjawab siapa yang mengirim request. Di proyek ini, `SessionAuthentication` mengenali akun dari sesi login dan mengisi `request.user`. Otorisasi menentukan tindakan yang boleh dilakukan akun itu. Sebagai contoh, Editor berhasil dikenali sebagai pengguna yang login, tetapi hanya diizinkan PUT/PATCH pada Experience, bukan POST untuk membuat atau DELETE untuk menghapus.
 
    Menyembunyikan tombol membantu pengguna memahami haknya, tetapi tidak membatasi request HTTP. Pengguna tetap bisa mengirim DELETE langsung melalui alat lain. Karena itu, `IsPortfolioOwnerOrEditorOrReadOnly` harus menolak request tersebut di server sebelum data diubah. Endpoint star mempunyai aturan terpisah melalui `IsAuthenticated`, dan pemilik star selalu diambil dari `request.user`. Pada test penolakan, saya memeriksa status `403` sekaligus isi database agar penolakan benar-benar tidak menyimpan perubahan.
-
 4. **Jelaskan mengapa permintaan yang mengubah data tetap memerlukan token CSRF ketika API memakai SessionAuthentication! Mengapa test yang memakai force_authenticate tidak cukup untuk membuktikan bahwa perlindungan CSRF berjalan?**
 
    Browser menyertakan cookie sesi secara otomatis pada request yang memenuhi aturan cookie. Identitas yang sah saja belum membuktikan bahwa request berasal dari halaman yang memang dibuka pengguna. Token CSRF membantu server memeriksa hal tersebut sebelum menerima POST, PUT, PATCH, atau DELETE. Karena frontend dan API memakai sesi yang sama, request Fetch saya tetap mengirim header `X-CSRFToken`. Bentuk body JSON tidak menggantikan pemeriksaan ini. Referensi: [DRF SessionAuthentication](https://www.django-rest-framework.org/api-guide/authentication/#sessionauthentication).
@@ -401,33 +404,38 @@ Elemen-elemen ini membantu pembuatan static web dalam beberapa aspek:
 ### 2. Bagian yang Dibantu AI
 
 - **Tugas 1**:
+
   - Mengambil dan menyalin struktur devicon SVG dari referensi website live saya di Vercel (fufufarizz.vercel.app).
   - Menghitung keyframes animasi CSS untuk efek marquee looping tanpa putus (`marquee-scroll-left` dan `marquee-scroll-right`).
   - Membantu menyusun urutan perintah Git untuk proses branching `feat/tugas1`, staging, commit berformat conventional commits, dan resolusi merge conflict di branch `main`.
 - **Tugas 2**:
+
   - Merancang arsitektur Model-View-Template (MVT) untuk bagian portofolio baru (`Project`), mencakup pembuatan model `Project` dengan field UUID, judul, kategori, deskripsi, thumbnail, dan link proyek.
   - Membantu eksekusi migrasi database Django (`makemigrations` dan `migrate`) serta pendaftaran model ke Django Admin.
   - Membuat fungsi controller `show_projects` pada `main/views.py`, rute bernama `show_projects` pada `main/urls.py`, dan template terpisah `templates/projects.html` dengan loop DTL serta penanganan *empty state*.
   - Menyusun 10 unit test komprehensif pada `main/tests.py` untuk menguji fungsionalitas URL, template, rendering data dinamis, empty state, dan integritas navigasi navbar.
   - Membantu memformulasikan penjelasan alur request-response Django MVT dan perbedaan `makemigrations` vs `migrate` untuk pertanyaan reflektif.
 - **Tugas 3**:
+
   - Mengaudit template, model, form, view, URL, test, dan dokumentasi yang telah ada sebelum melakukan perubahan.
   - Membuat `ExperienceForm`, alur create/update/delete Experience, endpoint JSON, dan proses deserialisasi untuk tampilan halaman.
   - Merefactor modal hapus Project menjadi partial generik yang juga dipakai Experience serta memastikan semua halaman penuh mewarisi `base.html`.
   - Menambahkan automated test untuk alur normal, data tidak valid, proteksi method delete, filtering JSON, dan template inheritance.
   - Membantu merapikan tatanan bahasa pada dokumentasi, jawaban reflektif, serta AI disclosure yang spesifik terhadap perubahan kode.
 - **Tugas 4**:
+
   - Membaca rubrik dan memetakan setiap butir penilaian ke model, view, URL, template, migrasi, serta test yang relevan.
   - Membuat pemeriksaan peran reusable untuk superuser dan anggota group `Editor`, termasuk perilaku redirect login dan `403 Forbidden`.
   - Menambahkan star pada Experience, komponen tombol star reusable, natural foreign key pada JSON, serta indikator peran pada UI.
   - Menyusun test matriks pengunjung, pengguna biasa, Editor, dan superuser, termasuk test CSRF dan request mutasi langsung.
 - **Tugas 5**:
+
   - Membaca PDF tugas dan memetakan checklist serta rubrik ke perubahan view, form, URL, template, JavaScript, test, dan README.
   - Mengubah Experience menjadi alur AJAX end-to-end, membuat endpoint JSON manual, modal tambah, pencarian debounce, state UI, toast, CSRF, dan perlindungan XSS.
   - Mengaudit pemakaian source code, memusatkan helper AJAX yang duplikatif, serta menghapus partial dan CSS yang tidak lagi memiliki pemakai.
   - Menambah test regresi dan test khusus Tugas 5 sebelum verifikasi `manage.py check`, migrasi, test suite, dan server lokal.
-
 - **Tugas 6**:
+
   - Memetakan rubrik tugas ke implementasi Experience sambil mempertahankan model, data, kontrol peran, dan API Projects dari Tutorial 07.
   - Membantu menyusun serializer, permission, API view berbasis fungsi, serta integrasi CRUD dan star melalui Fetch API.
   - Membantu menambahkan filter, penanganan error field, dan optimasi prefetch untuk metadata star.
